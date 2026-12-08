@@ -1,0 +1,57 @@
+# ft-mistral: Ministral 3 8B, LoRA SFT on SQLForge (execution-verified text-to-SQL on generated SQLite databases).
+# Derived from Halo's examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml (same LoRA targets and template).
+# Lives in halo-private; finetune.recipe in competition/submission.yaml points here.
+# One GPU:  whitehalo launch sft <this file> -n 1 -- --report_to=none
+# Data:     python -m sqlforge.build_dataset --out data/sqlforge  (22,400 rows), then upload train.jsonl to the Hub.
+
+# --- Model ---
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset ---
+dataset:
+- Usmish/sqlforge-v2-train            # private while we work; public by the final submission
+conversation_field: messages
+test_size: 0.01
+
+# --- LoRA (language model only; a plain name list would also hit Pixtral's 168 modules) ---
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 8
+per_device_eval_batch_size: 8
+gradient_accumulation_steps: 4        # 8 x 4 x 1 GPU = 32 conversations per step, ~700 steps for one epoch
+num_train_epochs: 1.0
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+
+# --- Sequence length (prompts are ~400-700 tokens) ---
+max_length: 2048
+packing: false
+
+# --- Output ---
+output_dir: checkpoints/ministral3-8b-sqlforge-lora
+eval_strategy: steps
+eval_steps: 200
+save_strategy: steps
+save_steps: 200
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+dataloader_num_workers: 4
+
+# --- Chat template ---
+# Every row carries its own system prompt, so the hub template never inserts its dated default one.
+assistant_message_template: "[/INST]"
