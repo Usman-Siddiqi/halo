@@ -159,6 +159,7 @@ A teacher round's checkpoint saw only part of its rows, so the row counts in the
 - **A teacher that has seen the answer key.** XiYanSQL-QwenCoder-32B was right on 1,678 of 2,692 misses, the most verified answers of any teacher we tried under its own prompt and settings, but 29% of its answers were the reference SQL character for character (OmniSQL: 2%), so it had most likely trained on these questions. Adding them dropped SQLForge seed 0 from 95.8 to 94.3 and held-out types from 78 to 70. A matching result says an answer is probably right; it does not make it a good example.
 - **Averaging a round's checkpoints.** The average of round 4's checkpoints 100 to 250 scored 95.1 on SQLForge seed 0, against 95.8 for checkpoint 150 alone, and lost 3 points on held-out types.
 - **Blending two finished models.** Stepping from round 4's merged model toward round 5's by 0.5, 0.75, 1.25 and 1.5 times the difference never beat round 5 on every test. Past round 5, BIRD rose by 4 or 5 questions but Spider lost 5.
+- **More rounds on top of the final model.** Two more attempts started from the final model. An SFT adapter on verified answers of its own that no earlier round had used gained nothing and lost 3 questions on Spider-Realistic. Halo DPO on 1,850 pairs of the final model's own right and wrong SQL for the same Spider-train or BIRD-train question gave nine merged variants (four checkpoints, two lower strengths, two partial merges and one combined with the self-correction adapter). The four that reached the full development check each lost 3 to 6 questions on Spider-Realistic; the best gained 5 on BIRD and lost 6 there. The self-correction model stayed final.
 
 **Bonus, not in the headline: answer-time checking.** Sampling several answers, running them, repairing the ones that fail and voting on the results (`sqlforge/answer_eval.py`, plain transformers) lifts the GRPO-stage model from 94.5 to 97.0 on SQLForge seed 0, 75.8 to 80.1 on Spider and 11.4 to 19.0 on BIRD. Those baselines are the greedy pass of that harness, which runs its own batching and stop rules; the stage table's 94.6 and 75.2 come from the main harness. Every number above is a single greedy answer.
 
@@ -195,11 +196,11 @@ These commands read and write our private work repositories (`WORK_REPO` and `CK
 
 ## Platforms used
 
-- **Modal**: the first stages (SFT, RFT sampling, offline GRPO), teacher round 1 with two 32B teachers on H100, their evals, and the demo API on an A10G that scales to zero. About $230 of GPU time over roughly 120 jobs, launched from cloud coding agents with `modal deploy` and `Function.spawn`.
+- **Modal**: the first stages (SFT, RFT sampling, offline GRPO), teacher round 1 with two 32B teachers on H100, their evals, and the demo API on an A10G that scales to zero. About $215 of credits by Modal's own count, about $33 of it for the second agent's experiments, launched from cloud coding agents with `modal deploy` and `Function.spawn`.
 - **Hugging Face**: model and dataset hosting, and Hugging Face Jobs (H200; Halo image for training and evals, vLLM image for sampling and the OmniSQL teacher) for teacher rounds 2 to 5, the self-correction round and every eval after them. About $140 over 124 jobs.
 - **OpenRouter**: about $15 of teacher calls (GLM-5.3, DeepSeek-V4-Flash, DeepSeek-V4-Pro) for teacher rounds 2 and 3.
 - **Mistral's API**: about $100 of teacher calls (Mistral Medium, Mistral Large) for the same rounds.
-- **Lovable**: the demo page (in progress).
+- **Lovable**: the demo page, [sqlforge-explorer.lovable.app](https://sqlforge-explorer.lovable.app), where you can ask the base model and SQLForge 8B the same question side by side.
 
 ## Third-party materials
 
@@ -224,7 +225,7 @@ The revisions of the last three rows are the ones current on Dec 13; those runs 
 
 ## How we worked
 
-Built by the team lead with Claude Code agents (Claude Opus) in cloud sessions: the agents wrote the generator and the pipeline, launched every job through Modal and Hugging Face Jobs, and kept a running log of results and decisions. The self-correction round was run by a second coding agent, an OpenAI model in Codex, from a written brief: it wrote the mining step and launched the jobs. Every training target in that round is the model's own SQL, checked by running it; the agent wrote code, not training data.
+Built by the team lead with Claude Code agents (Claude Opus) in cloud sessions: the agents wrote the generator and the pipeline, launched every job through Modal and Hugging Face Jobs, and kept a running log of results and decisions. The self-correction round, and the two later attempts that did not beat it, were run by a second coding agent, an OpenAI model in Codex, from a written brief: it wrote the mining and pair-building steps and launched the jobs. Every training target in that round is the model's own SQL, checked by running it; the agent wrote code, not training data.
 
 ## Limitations
 

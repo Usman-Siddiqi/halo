@@ -4,9 +4,7 @@
 
 Reads the per-item files `hf_jobs.py eval` uploads (evals/items/<tag>/<suite>.jsonl, one `correct` per item) and
 prints, per suite, both accuracies and the gain with its interval (10,000 resamples). SQLForge suites are also split
-into the held-out domains and the training domains, and pooled: seeds 0-2 and seeds 9001-9003 as one sample each,
-with their held-out domains and held-out question types. Intervals resample items independently, so they ignore
-that questions share databases and question types.
+into the held-out domains and the training domains.
 """
 import json
 import os
@@ -14,7 +12,6 @@ import random
 import sys
 
 from sqlforge.domains import EVAL_DOMAINS
-from sqlforge.generate import HELDOUT_TEMPLATES
 
 
 def interval(a, b, n=10_000):
@@ -32,7 +29,6 @@ def report(name, a, b):
 
 
 def main(base_dir, model_dir):
-    pooled = {}
     for f in sorted(os.listdir(model_dir)):
         if not os.path.exists(os.path.join(base_dir, f)):
             continue
@@ -46,16 +42,6 @@ def main(base_dir, model_dir):
             for label, held in (("held-out domains", True), ("training domains", False)):
                 idx = [i for i, x in enumerate(a) if (x["domain"] in EVAL_DOMAINS) == held]
                 report(f"  {label}", [a[i]["correct"] for i in idx], [b[i]["correct"] for i in idx])
-            group = "fresh seeds 9001-9003" if int(suite.removeprefix("sqlforge_s")) >= 9000 else "seeds 0-2"
-            pa, pb = pooled.setdefault(group, ([], []))
-            pa += a
-            pb += b
-    for group, (a, b) in pooled.items():
-        report(f"sqlforge {group}", [x["correct"] for x in a], [y["correct"] for y in b])
-        for label, keep in (("held-out domains", lambda x: x["domain"] in EVAL_DOMAINS),
-                            ("held-out question types", lambda x: x["template"] in HELDOUT_TEMPLATES)):
-            idx = [i for i, x in enumerate(a) if keep(x)]
-            report(f"  {label}", [a[i]["correct"] for i in idx], [b[i]["correct"] for i in idx])
 
 
 if __name__ == "__main__":

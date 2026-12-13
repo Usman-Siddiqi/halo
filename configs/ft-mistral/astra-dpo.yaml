@@ -1,0 +1,27 @@
+# Halo 1.3.0. scripts/hf_jobs.py sets the pinned v8 model, local pair file and run schedule.
+use_liger_kernel: false
+test_size: 0.01
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+beta: 0.1
+loss_type: sigmoid
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 8
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+lr_scheduler_type: cosine
+warmup_steps: 6
+seed: 42
+max_length: 4096
+generation_max_prompt_length: 2048
+eval_strategy: "no"
+save_strategy: steps
+save_total_limit: 5
+save_only_model: true
+logging_steps: 5
+logging_first_step: true
+report_to: none
+dataloader_num_workers: 2

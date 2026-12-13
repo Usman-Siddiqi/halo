@@ -78,9 +78,39 @@ def _soup(spec):
     return str(out)
 
 
+def _component(spec):
+    """Keep only attention or MLP contributions in a scratch copy of a language LoRA."""
+    import tempfile
+    import torch
+    from safetensors.torch import load_file, save_file
+
+    part, adapter = spec.split(":", 1)
+    if part not in ("attention", "mlp") or not re.fullmatch(r"astra-[a-z0-9-]+/checkpoint-\d+", adapter):
+        raise ValueError("Expected attention: or mlp: and an astra checkpoint")
+    root = Path(_lora(adapter))
+    tensors = load_file(str(root / "adapter_model.safetensors"))
+    groups = set()
+    for key, value in tensors.items():
+        match = re.search(r"\.language_model\.layers\.\d+\.(self_attn|mlp)\.\w+\.lora_([AB])\.weight$", key)
+        if not match:
+            raise ValueError(f"Unexpected tensor: {key}")
+        group = "attention" if match[1] == "self_attn" else "mlp"
+        groups.add(group)
+        if group != part and match[2] == "B":
+            tensors[key] = torch.zeros_like(value)
+    if groups != {"attention", "mlp"}:
+        raise ValueError("Incomplete adapter")
+    out = Path(tempfile.mkdtemp(prefix="astra-component-", dir=SCRATCH))
+    save_file(tensors, str(out / "adapter_model.safetensors"))
+    (out / "adapter_config.json").write_bytes((root / "adapter_config.json").read_bytes())
+    return str(out)
+
+
 def _lora(path):
     """A Hub adapter as `<run>/checkpoint-N` in CKPT_REPO, downloaded; `soup:...` combines several (see _soup);
     anything else is passed through."""
+    if path and path.startswith(("attention:", "mlp:")):
+        return _component(path)
     if path and path.startswith("soup:"):
         return _soup(path)
     if not path or os.path.exists(path) or path.count("/") != 1 or not path.split("/")[1].startswith("checkpoint-"):
@@ -486,7 +516,10 @@ def _fresh_prefix(repo, prefix, repo_type):
 
 
 def mine(a):
-    from sqlforge.astra_mine import build
+    if a.cmd == "pairs":
+        from sqlforge.astra_preferences import build
+    else:
+        from sqlforge.astra_mine import build
 
     prefix = f"data/{a.out}"
     _fresh_prefix(WORK_REPO, prefix, "dataset")
@@ -522,6 +555,8 @@ def _halo_run(kind, cfg_path, overrides, run):
     os.chdir("/workspace")
     if kind == "grpo":
         result = wh.grpo(wh.ConfigFile(path=path), mode=wh.GrpoMode.OFFLINE)
+    elif kind == "dpo":
+        result = wh.dpo(wh.ConfigFile(path=path))
     else:
         result = wh.sft(wh.ConfigFile(path=path))
     _upload_checkpoints(cfg["output_dir"], run)
@@ -539,6 +574,19 @@ def grpo(a):
     if a.save_steps > 0:
         over["save_steps"], over["eval_steps"], over["save_total_limit"] = a.save_steps, a.save_steps, 10
     _halo_run("grpo", "configs/ft-mistral/ministral3-8b-sqlforge-grpo.yaml", over, a.run)
+
+
+def dpo(a):
+    import hashlib
+
+    if a.data != "astra-pairs-v8b" or min(a.max_steps, a.save_steps, a.lr) <= 0:
+        raise ValueError("Expected audited data and explicit DPO schedule")
+    path = _data(a.data)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != "bf5ff8b75dd411e5a64504d6d5819ac1790bb5fe389bac5a8cb7ec3609368c19":
+        raise ValueError("DPO data has not passed the overlap audit")
+    over = {"model_name_or_path": _model(a.model), "dataset": [str(path)],
+            "learning_rate": a.lr, "max_steps": a.max_steps, "save_steps": a.save_steps}
+    _halo_run("dpo", "configs/ft-mistral/astra-dpo.yaml", over, a.run)
 
 
 def sft(a):
@@ -629,6 +677,9 @@ def main():
     miner = sub.add_parser("mine")
     miner.add_argument("--model", required=True)
     miner.add_argument("--out", required=True)
+    pairs = sub.add_parser("pairs")
+    pairs.add_argument("--model", required=True)
+    pairs.add_argument("--out", required=True)
     s = sub.add_parser("sample")
     s.add_argument("--model", required=True)
     s.add_argument("--source", choices=["sqlforge", "spider", "bird"], default="sqlforge")
@@ -653,7 +704,7 @@ def main():
     c.add_argument("--sources", nargs="+", required=True)
     c.add_argument("--caps", nargs="+", type=int, default=None)
     c.add_argument("--out", required=True)
-    for name in ("grpo", "sft"):
+    for name in ("grpo", "sft", "dpo"):
         g = sub.add_parser(name)
         g.add_argument("--model", required=True)
         g.add_argument("--data", required=True)
@@ -682,11 +733,11 @@ def main():
     m.add_argument("--publish", default="", help="model repo to put the merged weights in, instead of CKPT_REPO")
     m.add_argument("--keep-tag", default="", help="with --publish: tag the repo's current main first (the fallback)")
     a = ap.parse_args()
-    if a.cmd == "sft" and a.run.startswith("astra-"):
+    if a.cmd == "dpo" or (a.cmd == "sft" and a.run.startswith("astra-")):
         _fresh_prefix(CKPT_REPO, a.run, "model")
-    elif a.cmd not in ("eval", "mine"):
+    elif a.cmd not in ("eval", "mine", "pairs"):
         _ensure_repos()
-    {"mine": mine, "sample": sample, "teach": teach, "concat": concat, "grpo": grpo, "sft": sft, "distill": distill, "eval": evaluate,
+    {"pairs": mine, "mine": mine, "sample": sample, "teach": teach, "concat": concat, "grpo": grpo, "sft": sft, "dpo": dpo, "distill": distill, "eval": evaluate,
      "merge": merge}[a.cmd](a)
 
 

@@ -135,6 +135,10 @@ def ls(prefix, repo, repo_type):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("astra-modal", help="isolated Modal run using the pinned Halo image, no HF compute")
+    p.add_argument("args", help="quoted eval or sft command, or billing")
+    p.add_argument("--minutes", type=int, default=12)
+    p.add_argument("--detach", action="store_true", help="Submit and print a Modal function call ID")
     p = sub.add_parser("launch")
     p.add_argument("args", help="one hf_jobs.py command line, quoted")
     p.add_argument("--flavor", default="h200")
@@ -153,7 +157,11 @@ def main():
     p.add_argument("--repo", default=WORK_REPO)
     p.add_argument("--repo-type", default="dataset")
     a = ap.parse_args()
-    if a.cmd == "launch":
+    if a.cmd == "astra-modal":
+        import runpy
+        runner = runpy.run_path(str(REPO / "scripts/astra-modal.py"))
+        runner["launch_modal"](a.args, a.minutes, REPO, HALO_IMAGE, _check_limits, detach=a.detach)
+    elif a.cmd == "launch":
         launch(a.args, a.flavor, a.timeout)
     elif a.cmd == "status":
         status(a.job_id, a.tail, a.grep)

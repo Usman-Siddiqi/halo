@@ -40,6 +40,13 @@ python -m sqlforge.eval --model Usmish/ministral3-8b-sqlforge --seed 9001
 
 One GPU; we measured on an H200, about 3 minutes per seed. Run it with `--model mistralai/Ministral-3-8B-Instruct-2512-BF16` for the base, and with `--seed 9002` and `--seed 9003` for the other fresh seeds. Every training stage's command is in `docs/writeup.md`, under Reproduce.
 
+## Links
+
+- Write-up: https://huggingface.co/spaces/Usmish/sqlforge-writeup
+- Model: https://huggingface.co/Usmish/ministral3-8b-sqlforge
+- Training data, every stage: https://huggingface.co/datasets/Usmish/sqlforge-final-train
+- Demo (Lovable, base model and ours side by side): https://sqlforge-explorer.lovable.app
+
 ## What it builds on
 
 Nothing from another team. Third-party models and datasets, with revisions and licenses, are listed in `docs/writeup.md` under Third-party materials.
