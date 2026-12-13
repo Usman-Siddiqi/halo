@@ -4,9 +4,9 @@
     python -m sqlforge.eval --model <base> --lora <adapter dir or Hub id> --seed 1
     python -m sqlforge.eval --backend gold --seed 0          # sanity check, must print 1.0
 
-Backends: vllm (default, greedy), hf (transformers generate), openai (any OpenAI-compatible endpoint, e.g. a
+Backends: hf (default, greedy transformers generate; runs in the plain Halo image), vllm (greedy, needs vLLM), openai (any OpenAI-compatible endpoint, e.g. a
 vLLM server or OpenRouter; reads OPENAI_BASE_URL / OPENAI_API_KEY), gold (answers with the gold SQL).
-Needs no API key with vllm/hf, so the judges can rerun it as is.
+Needs no API key with hf/vllm, so the judges can rerun it as is.
 """
 import argparse
 import json
@@ -92,7 +92,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default="mistralai/Ministral-3-8B-Instruct-2512-BF16")
     ap.add_argument("--lora", default=None, help="LoRA adapter path or Hub id (vllm/hf backends)")
-    ap.add_argument("--backend", choices=["vllm", "hf", "openai", "gold"], default="vllm")
+    ap.add_argument("--backend", choices=["vllm", "hf", "openai", "gold"], default="hf")
     ap.add_argument("--seed", type=int, default=0, help="selects a fresh set of eval databases")
     ap.add_argument("--split", choices=["heldout", "indist", "all"], default="all")
     ap.add_argument("--dbs-per-domain", type=int, default=10)
@@ -103,10 +103,14 @@ def main(argv=None):
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--out", default=None, help="write per-item predictions as JSONL here")
+    ap.add_argument("--system", default=None, help="system prompt override (to score a model in its own format)")
     args = ap.parse_args(argv)
 
     items = eval_items(args.seed, args.split, args.dbs_per_domain, args.per_db)
     convs = [messages(it, with_answer=False) for it in items]
+    if args.system:
+        for c in convs:
+            c[0]["content"] = args.system
     print(f"{len(items)} eval items (split={args.split}, seed={args.seed})", file=sys.stderr)
 
     t0 = time.time()

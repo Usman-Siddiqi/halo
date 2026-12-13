@@ -1,0 +1,63 @@
+# ft-mistral stage 2: offline GRPO with an execution reward, LoRA on one H100, on top of the merged RFT model.
+# Derived from Halo's examples/grpo/offline/ministral3/offline-grpo-ministral3-8b-gsm8k.yaml.
+# Rows: sample_rft --mode grpo (8 fresh samples per prompt from the RFT model, reward 1 if the SQL executes to the
+# gold result, mixed groups only). `model_name_or_path` and `dataset` are set per run by scripts/modal_sqlforge.py.
+
+# --- Model ---
+model_name_or_path: REPLACE_MERGED_RFT_MODEL
+use_liger_kernel: false               # Liger has no applier for this class
+
+# --- Dataset ---
+dataset:
+- REPLACE_GRPO_ROWS                   # train.jsonl with prompt/completions/rewards
+test_size: 0.02
+
+# --- Offline GRPO ---
+loss_type: dapo
+advantage_method: z_norm              # binary rewards: z-score within the group
+drop_degenerate_groups: true
+kl_beta: 0.05                         # PEFT: the reference is the merged RFT model with adapters disabled
+initial_min_log_prob: -0.5
+
+# --- LoRA (language model only) ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Training ---
+per_device_train_batch_size: 8
+per_device_eval_batch_size: 8
+gradient_accumulation_steps: 8        # 64 completions (8 groups) per optimizer step
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 2.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 10
+seed: 42
+
+# --- Sequence lengths (prompts are ~400-900 tokens, answers < 300) ---
+max_prompt_length: 3072
+max_completion_length: 512
+
+# --- Output ---
+output_dir: checkpoints/ministral3-8b-sqlforge-grpo
+save_strategy: steps
+save_steps: 100
+eval_strategy: steps
+eval_steps: 100
+save_total_limit: 3
+save_only_model: true
+
+# --- Logging ---
+logging_steps: 5
+logging_first_step: true
+report_to: none
+
+generate_eval_examples: false
+dataloader_num_workers: 2
+remove_unused_columns: false
+dataloader_drop_last: true

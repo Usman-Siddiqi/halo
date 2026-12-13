@@ -4,24 +4,32 @@ import sqlite3
 from itertools import combinations
 
 MAX_STEPS = 2_000_000  # SQLite VM steps before a query is aborted (guards against runaway cross joins)
+REAL_DB_STEPS = 500_000_000  # Spider and BIRD gold queries scan tables far larger than SQLForge's
 
 
-def run_sql(con: sqlite3.Connection, sql: str):
-    """Return (ok, rows). Read-only: anything but a single SELECT/WITH statement fails."""
+def run_sql(con: sqlite3.Connection, sql: str, max_steps: int = MAX_STEPS):
+    """Return (ok, rows). Read-only: anything but a single SELECT/WITH statement fails, and so does a query that
+    runs past max_steps SQLite VM steps."""
+    ok, rows, _ = run_sql_steps(con, sql, max_steps)
+    return ok, rows
+
+
+def run_sql_steps(con: sqlite3.Connection, sql: str, max_steps: int = MAX_STEPS):
+    """run_sql that also returns about how many VM steps the query took (in units of 1,000)."""
     s = sql.strip().rstrip(";").strip()
     if not re.match(r"(?is)^\s*(select|with)\b", s) or ";" in s:
-        return False, None
+        return False, None, 0
     steps = [0]
 
     def guard():
         steps[0] += 1
-        return 1 if steps[0] * 1000 > MAX_STEPS else 0
+        return 1 if steps[0] * 1000 > max_steps else 0
 
     con.set_progress_handler(guard, 1000)
     try:
-        return True, con.execute(s).fetchall()
+        return True, con.execute(s).fetchall(), steps[0] * 1000
     except (sqlite3.Error, sqlite3.Warning, OverflowError, ValueError):
-        return False, None
+        return False, None, steps[0] * 1000
     finally:
         con.set_progress_handler(None, 0)
 
@@ -66,9 +74,12 @@ SQL_BLOCK = re.compile(r"```(?:sql|sqlite)?\s*(.*?)```", re.S | re.I)
 
 
 def extract_sql(text: str) -> str:
-    """Take the last ```sql block if there is one, else the text from the first SELECT/WITH on."""
+    """Take the last ```sql block, else the last <final_sql> tag, else the text from the first SELECT/WITH on."""
     blocks = SQL_BLOCK.findall(text or "")
     if blocks:
         return blocks[-1].strip()
+    tagged = re.findall(r"(?is)<final_sql>(.*?)</final_sql>", text or "")
+    if tagged:
+        return tagged[-1].strip()
     m = re.search(r"(?is)\b(select|with)\b.*", text or "")
     return m.group(0).strip() if m else ""

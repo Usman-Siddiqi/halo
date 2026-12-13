@@ -1,6 +1,6 @@
 # ft-mistral: Ministral 3 8B, LoRA SFT on SQLForge (execution-verified text-to-SQL on generated SQLite databases).
 # Derived from Halo's examples/sft/ministral3/ministral3-14b-ultrachat-lora.yaml (same LoRA targets and template).
-# Lives in halo-private; finetune.recipe in competition/submission.yaml points here.
+# scripts/hf_jobs.py sft and scripts/modal_sqlforge.py train run it and override model, dataset and the per-stage settings.
 # One GPU:  whitehalo launch sft <this file> -n 1 -- --report_to=none
 # Data:     python -m sqlforge.build_dataset --out data/sqlforge  (22,400 rows), then upload train.jsonl to the Hub.
 
@@ -10,7 +10,7 @@ use_liger_kernel: false               # Liger has no applier for this class
 
 # --- Dataset ---
 dataset:
-- Usmish/sqlforge-v2-train            # private while we work; public by the final submission
+- REPLACE_HF_USER/sqlforge-train      # or a local path to train.jsonl
 conversation_field: messages
 test_size: 0.01
 
