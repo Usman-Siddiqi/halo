@@ -122,7 +122,7 @@ finetune:
   generated_with: ["Modal: seeklhy/OmniSQL-32B", "Modal: Qwen/Qwen2.5-Coder-32B-Instruct", "Hugging Face Jobs: seeklhy/OmniSQL-32B", "Mistral API: mistral-medium-latest", "Mistral API: mistral-large-latest", "OpenRouter: z-ai/glm-5.3", "OpenRouter: deepseek/deepseek-v4-flash", "OpenRouter: deepseek/deepseek-v4-pro", "Modal and Hugging Face Jobs: the model being trained, its own execution-checked samples"]  # models that generated the data, each as "<service>: <model>"
   eval_command: "python -m sqlforge.eval --model Usmish/ministral3-8b-sqlforge --seed 9001"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "SQLForge builds its eval databases and questions from --seed (sqlforge/generate.py), nothing to download. Spider, Spider-Syn, Spider-Realistic and BIRD Mini-Dev come from the Hub at the revisions in docs/writeup.md (python -m sqlforge.realdb_eval --suite ...)."  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
-  post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
+  post: "https://x.com/Usmish1/status/2132273537616609432"              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
 # ------------------------------------------------------------------------------------------------------------
